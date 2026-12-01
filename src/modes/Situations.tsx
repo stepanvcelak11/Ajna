@@ -6,6 +6,7 @@ import { SpeakButton } from '../components/Speak';
 import { Btn, Card, Label } from '../components/ui';
 import { situationsFor, type Situation } from '../data/situations';
 import { sample, shuffle } from '../data/wordbank';
+import { addReview } from '../lib/review';
 import { sfx } from '../lib/sfx';
 import { speak } from '../lib/speech';
 import { recordActivity, recordGame, useStore } from '../lib/store';
@@ -78,6 +79,7 @@ export default function Situations() {
       setCombo(0);
       setMissed((m) => [...m, q.s]);
       recordActivity('situations', 0);
+      addReview({ prompt: q.s.cz, en: [q.s.right], why: q.s.why, src: 'Co řekneš?' });
       sfx.wrong();
     }
   };

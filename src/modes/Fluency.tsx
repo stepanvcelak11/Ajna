@@ -41,6 +41,9 @@ const QUESTIONS: { en: string; cz: string; level: number; help: string[] }[] = [
 ];
 
 const LENGTHS = [30, 45, 60];
+/** 4/3/2 (Nation): the same talk three times with less time each go, in seconds */
+const T432 = [80, 60, 40];
+type Style = 'mix' | '432';
 const ROUND = 3;
 const countWords = (t: string) => t.split(/\s+/).filter((w) => /[a-z]/i.test(w)).length;
 
@@ -48,11 +51,24 @@ const countWords = (t: string) => t.split(/\s+/).filter((w) => /[a-z]/i.test(w))
 export default function Fluency() {
   const level = useStore((s) => s.settings.level);
   const [round, setRound] = useState(0);
+  const [style, setStyleRaw] = useState<Style>(() => (localStorage.getItem('ajna-fluency-style') === '432' ? '432' : 'mix'));
+  const setStyle = (st: Style) => {
+    setStyleRaw(st);
+    try {
+      localStorage.setItem('ajna-fluency-style', st);
+    } catch {
+      /* optional */
+    }
+  };
   const qs = useMemo(() => {
     const lv = Math.min(level, 4);
     const pool = QUESTIONS.filter((q) => q.level === lv || q.level === lv - 1);
+    if (style === '432') {
+      const q = sample(pool, 1)[0];
+      return [q, q, q];
+    }
     return sample(pool, ROUND);
-  }, [level, round]);
+  }, [level, round, style]);
   const [secs, setSecs] = useState(45);
   const [i, setI] = useState(-1); // -1 = intro
   const [left, setLeft] = useState(secs);
@@ -79,6 +95,8 @@ export default function Fluency() {
 
   const q = qs[i];
   const done = i >= qs.length;
+  const limitOf = (k: number) => (style === '432' ? T432[Math.min(Math.max(k, 0), 2)] : secs);
+  const cur = limitOf(i);
   const totalWords = answers.reduce((n, a) => n + a.words, 0);
   const totalSecs = answers.reduce((n, a) => n + a.secs, 0);
   const wpm = totalSecs ? Math.round((totalWords / totalSecs) * 60) : 0;
@@ -95,13 +113,13 @@ export default function Fluency() {
   }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = (text: string) => {
-    const used = Math.max(10, secs - left || secs);
+    const used = Math.max(10, cur - left || cur);
     setRunning(false);
     const words = countWords(text);
     if (words) recordSpeech(text);
-    setAnswers((a) => [...a, { q: q.en, text, words, secs: Math.min(used, secs) }]);
+    setAnswers((a) => [...a, { q: q.en, text, words, secs: Math.min(used, cur) }]);
     setI((x) => x + 1);
-    setLeft(secs);
+    setLeft(limitOf(i + 1));
   };
 
   if (i === -1)
@@ -112,11 +130,33 @@ export default function Fluency() {
           <div className="flex justify-center">
             <IconTile name="mic" tone="emerald" size="lg" />
           </div>
-          <div className="space-y-1.5 text-sm">
-            <p>Dostaneš {ROUND} otázky. Na každou mluv, dokud neskončí čas.</p>
-            <p className="text-muted">Neřeš chyby, jde o to nezastavit se. Když nevíš slovo, řekni to jinak.</p>
+          <div className="grid grid-cols-2 gap-2 text-left">
+            {(
+              [
+                ['mix', '3 otázky', 'Tři různé otázky, na každou stejný čas'],
+                ['432', 'Technika 4/3/2', 'Jedno téma 3×: 80 s, 60 s, 40 s'],
+              ] as const
+            ).map(([st, t, d]) => (
+              <button key={st} onClick={() => setStyle(st)} className={cx('rounded-2xl border-2 p-3', style === st ? 'border-accent bg-accent/10' : 'border-line')}>
+                <div className="text-sm font-bold">{t}</div>
+                <div className="text-[11px] leading-snug text-muted">{d}</div>
+              </button>
+            ))}
           </div>
-          <div>
+          <div className="space-y-1.5 text-sm">
+            {style === '432' ? (
+              <>
+                <p>O stejném tématu budeš mluvit třikrát a pokaždé máš méně času.</p>
+                <p className="text-muted">Napodruhé a napotřetí už víš, co chceš říct, tak se soustředíš na rychlost a plynulost. Tahle technika prokazatelně zrychluje mluvení a ubírá zadrhávání.</p>
+              </>
+            ) : (
+              <>
+                <p>Dostaneš {ROUND} otázky. Na každou mluv, dokud neskončí čas.</p>
+                <p className="text-muted">Neřeš chyby, jde o to nezastavit se. Když nevíš slovo, řekni to jinak.</p>
+              </>
+            )}
+          </div>
+          <div className={cx(style === '432' && 'hidden')}>
             <Label className="mb-2">Čas na odpověď</Label>
             <div className="flex justify-center gap-2">
               {LENGTHS.map((l) => (
@@ -131,7 +171,14 @@ export default function Fluency() {
             </div>
           </div>
           {prevBest.current > 0 && <div className="text-xs text-muted">Tvůj rekord: {prevBest.current} slov za minutu</div>}
-          <Btn variant="primary" className="h-14 w-full text-lg" onClick={() => setI(0)}>
+          <Btn
+            variant="primary"
+            className="h-14 w-full text-lg"
+            onClick={() => {
+              setLeft(limitOf(0));
+              setI(0);
+            }}
+          >
             <Play className="size-5" /> Začít
           </Btn>
         </Card>
@@ -163,10 +210,11 @@ export default function Fluency() {
             {result?.best && <span className="rounded-full bg-amber-500/14 px-3 py-1 font-bold text-amber-600 dark:text-amber-300">Nový rekord!</span>}
             {!result?.best && prevBest.current > 0 && <span className="rounded-full bg-surface-2 px-3 py-1">rekord {prevBest.current}</span>}
           </div>
+          {style === '432' && answers.length === 3 && <Progress432 answers={answers} />}
           <div className="space-y-2 text-left">
-            {answers.map((a) => (
-              <div key={a.q} className="rounded-xl bg-surface-2 px-3 py-2">
-                <div className="text-xs font-semibold">{a.q}</div>
+            {answers.map((a, k) => (
+              <div key={k} className="rounded-xl bg-surface-2 px-3 py-2">
+                <div className="text-xs font-semibold">{style === '432' ? `${k + 1}. kolo (${T432[k]} s)` : a.q}</div>
                 <div className="mt-0.5 text-sm text-muted">{a.text || '—'}</div>
                 <div className="mt-1 text-[10px] text-muted tabular-nums">
                   {a.words} slov · {a.secs} s
@@ -187,6 +235,7 @@ export default function Fluency() {
                 setResult(null);
                 prevBest.current = getState().games.fluency?.best ?? 0;
                 setRound((r) => r + 1);
+                setLeft(limitOf(0));
                 setI(0);
               }}
             >
@@ -201,7 +250,7 @@ export default function Fluency() {
     <div>
       <ModeHeader
         title="Mluv na čas"
-        subtitle={`Otázka ${i + 1} z ${qs.length}`}
+        subtitle={style === '432' ? `${i + 1}. kolo ze 3 · stejné téma, ${cur} s` : `Otázka ${i + 1} z ${qs.length}`}
         right={
           <span className={cx('inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-bold tabular-nums', running && left <= 10 ? 'bg-red-500/12 text-red-500' : running ? 'bg-emerald-500/12 text-emerald-600' : 'bg-surface-2')}>
             <Timer className="size-4" /> {left}s
@@ -209,7 +258,7 @@ export default function Fluency() {
         }
       />
       <div className="mb-4 h-2 overflow-hidden rounded-full bg-surface-3">
-        <div className={cx('h-full transition-[width] duration-1000 ease-linear', left <= 10 ? 'bg-red-500' : 'bg-emerald-500')} style={{ width: `${(left / secs) * 100}%` }} />
+        <div className={cx('h-full transition-[width] duration-1000 ease-linear', left <= 10 ? 'bg-red-500' : 'bg-emerald-500')} style={{ width: `${(left / cur) * 100}%` }} />
       </div>
       <Card key={i} className="mb-4 space-y-3 animate-up">
         <div className="flex items-start gap-2">
@@ -238,11 +287,37 @@ export default function Fluency() {
         }}
         onSubmit={submit}
       />
-      {!running && left < secs && (
+      {i > 0 && style === '432' && !running && left === cur && (
+        <div className="mb-3 rounded-xl bg-emerald-500/10 px-3 py-2 text-xs">Řekni to samé znovu, ale za kratší čas. Klidně stejnými slovy.</div>
+      )}
+      {!running && left < cur && (
         <div className="mt-3 flex items-center justify-center gap-1 text-xs text-muted animate-fade">
           Čas vypršel nebo jsi zastavil. Odešli odpověď <ChevronRight className="size-3" />
         </div>
       )}
+    </div>
+  );
+}
+
+function Progress432({ answers }: { answers: { words: number; secs: number }[] }) {
+  const w = answers.map((a) => (a.secs ? Math.round((a.words / a.secs) * 60) : 0));
+  const max = Math.max(...w, 1);
+  const up = w[2] - w[0];
+  return (
+    <div className="space-y-2 rounded-2xl bg-surface-2 p-3 text-left">
+      <div className="text-xs font-bold">Rychlost v jednotlivých kolech</div>
+      <div className="flex h-24 items-end gap-3">
+        {w.map((x, k) => (
+          <div key={k} className="flex flex-1 flex-col items-center gap-1">
+            <span className="text-xs font-bold tabular-nums">{x}</span>
+            <div className="w-full rounded-t-lg bg-emerald-500" style={{ height: `${Math.max(6, (x / max) * 64)}px` }} />
+            <span className="text-[10px] text-muted">{T432[k]} s</span>
+          </div>
+        ))}
+      </div>
+      <div className="text-xs leading-snug text-muted">
+        {up > 0 ? `Napotřetí jsi mluvil o ${up} slov za minutu rychleji. Přesně tak se plynulost buduje.` : 'Zkus to samé téma ještě jednou. Cílem je, aby každé kolo bylo rychlejší.'}
+      </div>
     </div>
   );
 }

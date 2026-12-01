@@ -6,6 +6,7 @@ import { SpeakButton } from '../components/Speak';
 import { Btn, Card, Label, cx } from '../components/ui';
 import { phraseBank, sample, shuffle } from '../data/wordbank';
 import type { Phrase } from '../data/phrases';
+import { addReview } from '../lib/review';
 import { sfx } from '../lib/sfx';
 import { speak } from '../lib/speech';
 import { recordActivity, recordGame, useStore } from '../lib/store';
@@ -126,6 +127,7 @@ export default function Builder({ phrases, onDone, onContinue }: { phrases?: Phr
     } else {
       setCombo(0);
       recordActivity('builder', 0);
+      addReview({ prompt: t.phrase.cz, en: [t.phrase.en, ...(t.phrase.alt ?? [])], src: 'Skládání vět' });
       sfx.wrong();
     }
   };

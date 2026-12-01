@@ -5,6 +5,7 @@ import { SpeakButton } from '../components/Speak';
 import { Btn, Card, Label, cx } from '../components/ui';
 import { trapsFor } from '../data/traps';
 import { sample, shuffle } from '../data/wordbank';
+import { addReview } from '../lib/review';
 import { sfx } from '../lib/sfx';
 import { getState, recordActivity, recordGame, useStore } from '../lib/store';
 
@@ -82,6 +83,7 @@ export default function Traps() {
     } else {
       setCombo(0);
       recordActivity('traps', 0);
+      addReview({ kind: 'fix', prompt: o, en: [it.right], why: it.cz, src: 'Chytáky' });
       sfx.wrong();
     }
   };

@@ -7,6 +7,7 @@ import { Btn, Card, Label, cx } from '../components/ui';
 import { phraseBank, sample, shuffle } from '../data/wordbank';
 import type { Phrase } from '../data/phrases';
 import { checkPhrase, type Verdict } from '../lib/match';
+import { addReview } from '../lib/review';
 import { sfx } from '../lib/sfx';
 import { speak, ttsSupported } from '../lib/speech';
 import { recordActivity, recordGame, useStore } from '../lib/store';
@@ -104,6 +105,7 @@ export default function Listen({ phrases, onDone, onContinue }: { phrases?: Phra
     } else {
       setCombo(0);
       recordActivity(mode === 'write' ? 'dictation' : 'listen', 0);
+      if (p.cz) addReview({ prompt: p.cz, en: [p.en, ...(p.alt ?? [])], src: mode === 'write' ? 'Diktát' : 'Poslech' });
       sfx.wrong();
     }
   };
@@ -115,7 +117,7 @@ export default function Listen({ phrases, onDone, onContinue }: { phrases?: Phra
 
   return (
     <div>
-      <GameHeader onBack={() => setMode(null)} title={title} subtitle={mode === 'write' ? 'Poslechni si a napiš přesně, co zaznělo' : 'Poslechni si a zopakuj nahlas'} i={i} total={items.length} combo={combo} />
+      <GameHeader onBack={() => setMode(null)} title={title} subtitle={mode === 'write' ? 'Poslechni si a napiš přesně, co zaznělo' : 'Stínování: poslechni si a hned zopakuj nahlas se stejným rytmem'} i={i} total={items.length} combo={combo} />
 
       <Card key={i} className="mb-4 flex flex-col items-center gap-4 py-6 animate-up">
         <div className="flex items-center gap-2">

@@ -85,3 +85,23 @@ export function checkPhrase(p: Pick<Phrase, 'en' | 'alt'>, answer: string, stric
   return { verdict: 'wrong', target: p.en };
 }
 
+
+/** Same words, allowing "she's done" (= has) and "I'd gone" (= had). */
+function sameWords(a: string[], b: string[]) {
+  const eq = (x: string, y: string) => x === y || (x === 'is' && y === 'has') || (x === 'has' && y === 'is') || (x === 'would' && y === 'had') || (x === 'had' && y === 'would');
+  return a.length === b.length && a.every((w, i) => eq(w, b[i]));
+}
+
+/** Strict check against several accepted answers; returns the closest one when wrong. */
+export function checkAny(answers: string[], said: string): { ok: boolean; target: string } {
+  const a = words(said);
+  let best = answers[0];
+  let d = Infinity;
+  for (const e of answers) {
+    const b = words(e);
+    if (sameWords(a, b)) return { ok: true, target: e };
+    const x = lev(a, b, (p, q) => sameWords([p], [q]));
+    if (x < d) [d, best] = [x, e];
+  }
+  return { ok: false, target: best };
+}

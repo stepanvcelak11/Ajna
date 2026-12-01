@@ -24,12 +24,14 @@ const SPEAK_MODES: (ModeDef & { wide?: boolean })[] = [
 ];
 
 const REVIEW_MODES: (ModeDef & { wide?: boolean })[] = [
+  { route: 'review', title: 'Chytré opakování', desc: 'Tvoje chyby ze všech cvičení se vrací v pravou chvíli', icon: 'bulb', tone: 'violet', offline: true, wide: true },
   { route: 'vocab-review', title: 'Slovíčka', desc: 'Vybav si slovo a použij ho', icon: 'cards', tone: 'pink', offline: true, wide: true },
   { route: 'cards', title: 'Kartičky', desc: 'Rychle: otoč, ohodnoť, švihni', icon: 'layers', tone: 'violet', offline: true },
   { route: 'mistake-practice', title: 'Moje chyby', desc: 'Procvič, co ti nešlo', icon: 'target', tone: 'rose' },
 ];
 
-import { dailyPlan, wordleDoneToday } from '../lib/plan';
+import { dailyPlan, STRANDS, wordleDoneToday, type Strand } from '../lib/plan';
+import { reviewDue } from '../lib/review';
 import { QuestCard } from '../components/QuestCard';
 import { BUILTIN_STORIES, openStory, storiesRead, storyOfDay } from '../data/stories';
 import { GAME_LIST, gameOfDay } from '../data/games';
@@ -67,6 +69,7 @@ export default function Dashboard() {
   const days = useStore((s) => s.days);
   const vocab = useStore((s) => s.vocab);
   const mistakes = useStore((s) => s.mistakes);
+  const review = useStore((s) => s.review);
   const level = useStore((s) => s.settings.level);
   const focus = useStore((s) => s.settings.focus);
   const levelLog = useStore((s) => s.levelLog);
@@ -79,12 +82,14 @@ export default function Dashboard() {
   const lesson = lessonOfTopic(focus);
   const suggestion = levelSuggestion(levelLog, level);
   const today = days[todayKey()] ?? { words: 0, answers: 0 };
-  const plan = dailyPlan(days[todayKey()], vocab.length, vocab.filter((v) => isDue(v.srs.dueDate)).length, mistakes.filter((m) => !m.mastered && isDue(m.dueDate)).length);
+  const reviewN = reviewDue(review).length;
+  const plan = dailyPlan(days[todayKey()], vocab.length, vocab.filter((v) => isDue(v.srs.dueDate)).length, mistakes.filter((m) => !m.mastered && isDue(m.dueDate)).length, reviewN);
   const next = plan.find((t) => t.done < t.target && !(t.ai && (!online || !hasKey()))) ?? plan.find((t) => t.done < t.target);
   const vocabDue = vocab.filter((v) => isDue(v.srs.dueDate)).length;
   const mistakesDue = mistakes.filter((m) => !m.mastered && isDue(m.dueDate)).length;
 
-  const badge: Partial<Record<Route, number>> = { 'vocab-review': vocabDue, cards: vocabDue, 'mistake-practice': mistakesDue };
+  const badge: Partial<Record<Route, number>> = { 'vocab-review': vocabDue, cards: vocabDue, 'mistake-practice': mistakesDue, review: reviewN };
+  const core = plan.filter((t) => t.strand !== 'bonus');
 
   return (
     <div className="space-y-6">
@@ -101,43 +106,45 @@ export default function Dashboard() {
         </Card>
       )}
 
-      <QuestCard />
-
-      {/* --- today's plan --- */}
+      {/* --- today's training: review first, then the four strands --- */}
       <section>
         <div className="mb-2 flex items-center justify-between">
-          <Label>Dnešní plán</Label>
+          <Label>Dnešní trénink</Label>
           <span className="text-[11px] text-muted tabular-nums">
-            {plan.filter((t) => t.done >= t.target).length}/{plan.length} hotovo
+            {core.filter((t) => t.done >= t.target).length}/{core.length} hotovo · asi 20 min
           </span>
         </div>
         <Card className="p-0 divide-y divide-line overflow-hidden">
-          {plan.map((t) => {
+          {plan.map((t, k) => {
             const done = t.done >= t.target;
             const blocked = t.ai && (!online || !hasKey());
+            const head = k === 0 || plan[k - 1].strand !== t.strand;
             return (
-              <button key={t.route} onClick={() => navigate(t.route)} className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-surface-2">
-                {done ? (
-                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-500 text-white">
-                    <Check className="size-5" />
-                  </span>
-                ) : (
-                  <IconTile name={t.icon} tone={t.tone} size="sm" />
-                )}
-                <span className="flex-1 min-w-0">
-                  <span className={cx('block text-sm font-medium', done && 'text-muted line-through decoration-1')}>{t.title}</span>
-                  <span className="mt-1 flex items-center gap-2">
-                    <span className="h-1 flex-1 max-w-28 rounded-full bg-surface-3 overflow-hidden">
-                      <span className={cx('block h-full rounded-full', done ? 'bg-emerald-500' : 'bg-accent')} style={{ width: `${t.target ? (t.done / t.target) * 100 : 100}%` }} />
+              <div key={t.route + k}>
+                {head && <StrandHead strand={t.strand} />}
+                <button onClick={() => navigate(t.route)} className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-surface-2">
+                  {done ? (
+                    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-500 text-white">
+                      <Check className="size-5" />
                     </span>
-                    <span className="text-[10px] text-muted tabular-nums">
-                      {t.done}/{t.target}
+                  ) : (
+                    <IconTile name={t.icon} tone={t.tone} size="sm" />
+                  )}
+                  <span className="flex-1 min-w-0">
+                    <span className={cx('block text-sm font-medium', done && 'text-muted line-through decoration-1')}>{t.title}</span>
+                    <span className="mt-1 flex items-center gap-2">
+                      <span className="h-1 flex-1 max-w-28 rounded-full bg-surface-3 overflow-hidden">
+                        <span className={cx('block h-full rounded-full', done ? 'bg-emerald-500' : 'bg-accent')} style={{ width: `${t.target ? (t.done / t.target) * 100 : 100}%` }} />
+                      </span>
+                      <span className="text-[10px] text-muted tabular-nums">
+                        {t.done}/{t.target}
+                      </span>
+                      {blocked && <WifiOff className="size-3 text-muted" />}
                     </span>
-                    {blocked && <WifiOff className="size-3 text-muted" />}
                   </span>
-                </span>
-                {!done && <ChevronRight className="size-4 text-muted" />}
-              </button>
+                  {!done && <ChevronRight className="size-4 text-muted" />}
+                </button>
+              </div>
             );
           })}
         </Card>
@@ -148,10 +155,15 @@ export default function Dashboard() {
         ) : (
           <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/8 px-3 py-2.5 text-sm">
             <Icon name="trophy" className="size-5 text-emerald-500" />
-            <span>Dnešní plán splněn. Cokoliv navíc je bonus!</span>
+            <span>Dnešní trénink splněn. Cokoliv navíc je bonus!</span>
           </div>
         )}
+        <button onClick={() => navigate('method')} className="mt-2 flex w-full items-center justify-center gap-1 text-[11px] font-semibold text-muted">
+          <Icon name="bulb" className="size-3.5" /> Proč právě takhle? Jak se učit nejlíp
+        </button>
       </section>
+
+      <QuestCard />
 
       <StoryCard level={level} />
       <TensesRow />
@@ -236,7 +248,7 @@ export default function Dashboard() {
         <div className="grid grid-cols-3 gap-2">
           <Stat value={today.words} label="slov dnes řečeno" tone="text-accent" />
           <Stat value={vocabDue} label="slovíček k opakování" tone="text-pink-500" onClick={() => navigate(vocabDue ? 'vocab-review' : 'vocab')} />
-          <Stat value={mistakesDue} label="chyb k opravě" tone="text-rose-500" onClick={() => navigate(mistakesDue ? 'mistake-practice' : 'mistakes')} />
+          <Stat value={reviewN + mistakesDue} label="chyb k opakování" tone="text-rose-500" onClick={() => navigate(reviewN || !mistakesDue ? 'review' : 'mistake-practice')} />
         </div>
       </section>
 
@@ -269,6 +281,16 @@ export default function Dashboard() {
       <div className="hidden sm:block text-[11px] text-muted text-center pb-2">
         Klávesy: Mezerník = nahrávat · Enter = odeslat · R = přehrát · S = uložit chybu · Ctrl+K = Nevím slovo
       </div>
+    </div>
+  );
+}
+
+function StrandHead({ strand }: { strand: Strand }) {
+  const st = STRANDS[strand];
+  return (
+    <div className="flex items-baseline gap-2 bg-surface-2/60 px-4 py-1.5">
+      <span className="text-[10px] font-bold uppercase tracking-wider text-accent">{st.cz}</span>
+      <span className="truncate text-[10px] text-muted">{st.why}</span>
     </div>
   );
 }

@@ -1,6 +1,6 @@
-import { BookOpen, Check, ChevronRight, Crown, Keyboard, Lightbulb, Lock, Mic, PenLine, RotateCcw, Sparkles, X } from 'lucide-react';
+import { BookOpen, Check, ChevronRight, Crown, Lightbulb, Lock, PenLine, RotateCcw, Sparkles, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { AnswerBox, type InputMode } from '../components/answer';
+import { AnswerBox } from '../components/answer';
 import { GameEnd, GameHeader } from '../components/game';
 import { SpeakButton } from '../components/Speak';
 import { Btn, Card, Label, ModeHeader, cx } from '../components/ui';
@@ -9,17 +9,17 @@ import { GROUPS, TENSES, tenseById, type Tense, type TenseId } from '../data/ten
 import { sample, shuffle } from '../data/wordbank';
 import { evaluate } from '../lib/ai';
 import type { Evaluation } from '../lib/types';
-import { canTranscribe, hasKey } from '../lib/llm';
-import { words } from '../lib/match';
+import { hasKey } from '../lib/llm';
+import { checkAny, words } from '../lib/match';
 import { navigate } from '../lib/router';
+import { addReview } from '../lib/review';
 import { sfx } from '../lib/sfx';
-import { sttSupported } from '../lib/speech';
 import { recordActivity, recordGame, useStore } from '../lib/store';
 import { useOnline } from '../lib/ui';
+import { useInputMode } from '../components/inputMode';
 import { openTense } from './Tenses';
 
 const SAVE = 'ajna-tense-steps';
-const MODE = 'ajna-steps-mode';
 const OPEN = 'ajna-steps-open'; // set by openSteps() in Tenses
 const FREE_COUNT = 3;
 
@@ -42,29 +42,7 @@ function passStep(t: TenseId, step: number) {
   }
 }
 
-/** Same words, allowing "she's done" (= has) and "I'd gone" (= had). */
-function same(a: string[], b: string[]) {
-  return a.length === b.length && a.every((w, i) => w === b[i] || (w === 'is' && b[i] === 'has') || (w === 'has' && b[i] === 'is') || (w === 'would' && b[i] === 'had') || (w === 'had' && b[i] === 'would'));
-}
-function wdist(a: string[], b: string[]) {
-  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i, ...new Array(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++) dp[0][j] = j;
-  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (same([a[i - 1]], [b[j - 1]]) ? 0 : 1));
-  return dp[a.length][b.length];
-}
-/** ok + the accepted sentence closest to what was said */
-function check(it: StepItem, said: string) {
-  const a = words(said);
-  let best = it.en[0];
-  let d = Infinity;
-  for (const e of it.en) {
-    const b = words(e);
-    if (same(a, b)) return { ok: true, target: e };
-    const x = wdist(a, b);
-    if (x < d) [d, best] = [x, e];
-  }
-  return { ok: false, target: best };
-}
+const check = (it: StepItem, said: string) => checkAny(it.en, said);
 
 /** Schody: one tense at a time, from short sentences to long ones and then your own. */
 export default function TenseSteps() {
@@ -226,36 +204,6 @@ function FormCard({ t, compact }: { t: Tense; compact?: boolean }) {
   );
 }
 
-function useInputMode() {
-  const online = useOnline();
-  const canSpeak = sttSupported || (online && canTranscribe());
-  const [mode, setMode] = useState<InputMode>(() => (localStorage.getItem(MODE) === 'speak' ? 'speak' : 'write'));
-  const pick = (m: InputMode) => {
-    setMode(m);
-    try {
-      localStorage.setItem(MODE, m);
-    } catch {
-      /* optional */
-    }
-  };
-  const real: InputMode = mode === 'speak' && canSpeak ? 'speak' : 'write';
-  const toggle = canSpeak ? (
-    <div className="flex rounded-full border border-line bg-surface p-0.5 text-[11px] font-semibold">
-      {(
-        [
-          ['write', Keyboard, 'Psát'],
-          ['speak', Mic, 'Mluvit'],
-        ] as const
-      ).map(([m, Ico, name]) => (
-        <button key={m} onClick={() => pick(m)} className={cx('flex items-center gap-1 rounded-full px-2.5 py-1', real === m ? 'bg-accent text-white' : 'text-muted')}>
-          <Ico className="size-3.5" /> {name}
-        </button>
-      ))}
-    </div>
-  ) : null;
-  return { mode: real, toggle };
-}
-
 /** Steps 1–4: translate six Czech sentences into the tense. */
 function Round({ t, step, onBack, onAgain, onNext }: { t: Tense; step: number; onBack: () => void; onAgain: () => void; onNext: () => void }) {
   const items = useMemo(() => shuffle(stepItems(t.id, step)), [t.id, step]);
@@ -298,6 +246,7 @@ function Round({ t, step, onBack, onAgain, onNext }: { t: Tense; step: number; o
   };
   const next = () => {
     const ok = !!res?.ok && !help;
+    if (res && !res.ok) addReview({ prompt: it.cz, en: it.en, why: `${t.en}: ${t.when}`, src: 'Schody časů' });
     setLog((l) => [...l, { it, ok, said: res?.said ?? '' }]);
     if (i + 1 >= items.length) finish(score);
     else {

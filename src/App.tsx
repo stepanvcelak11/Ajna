@@ -56,6 +56,8 @@ const Gaps = lazy(() => import('./modes/Gaps'));
 const Tenses = lazy(() => import('./modes/Tenses'));
 const TenseDrill = lazy(() => import('./modes/TenseDrill'));
 const TenseSteps = lazy(() => import('./modes/TenseSteps'));
+const Review = lazy(() => import('./modes/Review'));
+const Method = lazy(() => import('./modes/Method'));
 import { Confetti } from './components/Confetti';
 import { BadgeWatcher } from './components/BadgeWatcher';
 import { Onboarding } from './components/Onboarding';
@@ -105,6 +107,8 @@ const SCREENS: Record<Route, ComponentType> = {
   tenses: Tenses,
   'tense-drill': TenseDrill,
   'tense-steps': TenseSteps,
+  review: Review,
+  method: Method,
 };
 
 const TABS: { route: Route; label: string; icon: typeof Home; match: Route[] }[] = [

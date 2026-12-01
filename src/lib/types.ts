@@ -140,6 +140,8 @@ export interface AppState {
   games: Record<string, GameStat>;
   /** achievement ids the learner has already been shown */
   badgesSeen: string[];
+  /** sentences the learner got wrong in any exercise, brought back with spaced repetition */
+  review: ReviewItem[];
   /** learning path: stars (1-3) per finished node id */
   path: Record<string, number>;
   /** today's "word of the day" attempt */
@@ -156,4 +158,28 @@ export interface GameStat {
   /** best (lowest) time in seconds, for timed games */
   bestTime?: number;
   perfect?: number;
+}
+
+/**
+ * A sentence the learner got wrong somewhere, to be recalled again later (spaced retrieval).
+ * translate: Czech → English · fix: correct a wrong sentence · gap: fill the missing word(s).
+ */
+export interface ReviewItem {
+  id: string;
+  kind: 'translate' | 'fix' | 'gap';
+  /** what the learner sees: Czech sentence, wrong sentence or sentence with ___ */
+  prompt: string;
+  /** small hint under the prompt (Czech meaning, tense name…) */
+  hint?: string;
+  /** accepted answers; the first one is shown as the model answer */
+  en: string[];
+  /** a short explanation shown after answering */
+  why?: string;
+  /** where it came from (exercise name, Czech) */
+  src: string;
+  box: number; // 0..REVIEW_BOXES, higher = known longer
+  due: string;
+  lapses: number;
+  added: string;
+  mastered?: boolean;
 }

@@ -8,6 +8,7 @@ import { dialogsDone, dialogsFor, saveDialogScore, type Dialog } from '../data/d
 import { LEVELS } from '../data/levels';
 import { canTranscribe } from '../lib/llm';
 import { checkPhrase } from '../lib/match';
+import { addReview } from '../lib/review';
 import { sfx } from '../lib/sfx';
 import { speak, sttSupported } from '../lib/speech';
 import { recordActivity, recordGame, useStore } from '../lib/store';
@@ -153,6 +154,7 @@ function Play({ d, style, onBack, onAgain }: { d: Dialog; style: Style; onBack: 
       recordActivity('dialogs', 0);
       if (t >= TRIES) {
         setFailed(true);
+        addReview({ prompt: line.cz, en: [line.en, ...(line.alt ?? [])], hint: d.cz, src: 'Dialogy' });
         setFirstTry((f) => ({ ...f, [n]: false }));
         speak(line.en);
       }

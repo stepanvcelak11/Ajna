@@ -10,6 +10,7 @@ import { sample, shuffle } from '../data/wordbank';
 import { canTranscribe } from '../lib/llm';
 import { words } from '../lib/match';
 import { navigate } from '../lib/router';
+import { addReview } from '../lib/review';
 import { sfx } from '../lib/sfx';
 import { speak, sttSupported } from '../lib/speech';
 import { recordActivity, recordGame, useStore } from '../lib/store';
@@ -271,6 +272,7 @@ function Play({ sel, kind, onBack, onAgain }: { sel: TenseId[]; kind: Kind; onBa
     } else {
       setCombo(0);
       recordActivity('tense-drill', 0);
+      addReview({ prompt: it.cz, en: [...new Set(accepted(it).map((tt) => it.tpl.replace('_', answerOf(it, tt))))], hint: `sloveso: ${it.verb}`, why: `${t.en}: ${t.when}`, src: 'Slovesné časy' });
       sfx.wrong();
     }
   };

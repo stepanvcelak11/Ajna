@@ -6,6 +6,7 @@ import { SpeakButton } from '../components/Speak';
 import { Btn, Card, Label, cx } from '../components/ui';
 import { PREP_GROUPS, prepsFor, type Prep } from '../data/preps';
 import { sample, shuffle } from '../data/wordbank';
+import { addReview } from '../lib/review';
 import { sfx } from '../lib/sfx';
 import { speak } from '../lib/speech';
 import { recordActivity, recordGame, useStore } from '../lib/store';
@@ -96,6 +97,7 @@ export default function Preps() {
       setCombo(0);
       setMissed((m) => [...m, q.p]);
       recordActivity('preps', 0);
+      addReview({ kind: 'gap', prompt: q.p.s.replace('_', '___'), en: [q.p.a], hint: q.p.cz, why: q.p.why, src: 'Předložky' });
       sfx.wrong();
     }
   };

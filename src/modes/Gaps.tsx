@@ -5,6 +5,7 @@ import { GameEnd, GameHeader } from '../components/game';
 import { SpeakButton } from '../components/Speak';
 import { Btn, Card, ExampleText, Label, cx } from '../components/ui';
 import { plainExample, sample, shortCz, wordBank, type Word } from '../data/wordbank';
+import { addReview } from '../lib/review';
 import { sfx } from '../lib/sfx';
 import { speak } from '../lib/speech';
 import { recordActivity, recordGame, useStore } from '../lib/store';
@@ -92,6 +93,7 @@ export default function Gaps() {
       setCombo(0);
       setWrong((w) => [...w, q]);
       recordActivity('gaps', 0);
+      addReview({ kind: 'gap', prompt: plainExample(q.example.replace(/\{[^}]+\}/, '___')), en: [answer], hint: shortCz(q.cz), src: 'Doplňovačka' });
       sfx.wrong();
     }
   };

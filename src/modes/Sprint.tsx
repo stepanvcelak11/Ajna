@@ -10,6 +10,7 @@ import { navigate } from '../lib/router';
 import { IS_IOS, speak } from '../lib/speech';
 import { addVocab, getState, hasVocab, recordPhrase, useStore } from '../lib/store';
 import { isTypingTarget, toast } from '../lib/ui';
+import { addReview } from '../lib/review';
 import { sfx } from '../lib/sfx';
 import { checkPhrase, sameWord, words, type Verdict } from '../lib/match';
 
@@ -91,6 +92,7 @@ export default function Sprint() {
       return;
     }
     if (!retry) recordPhrase(p.id, ok);
+    if (!retry && !ok) addReview({ prompt: p.cz, en: [p.en, ...(p.alt ?? [])], why: p.tip, src: 'Rychlé fráze' });
     if (ok) sfx.correct(combo + 1);
     else sfx.wrong();
     if (ok) {
