@@ -158,6 +158,7 @@ function TextTab({ dir, setDir, auto, prefer, langOf, sttFor }: { dir: Dir; setD
         autoSubmit
         engine={stt.engine}
         transcriber={stt.transcriber}
+        onListeningChange={(on) => on && warmUp(stt, dir)}
         resetKey={reset}
         initialText={initial}
         busy={busy}
@@ -284,6 +285,7 @@ function Talk({ auto, prefer, langOf, sttFor }: { auto: boolean; prefer: 'best' 
         autoSubmit
         engine={stt.engine}
         transcriber={stt.transcriber}
+        onListeningChange={(on) => on && warmUp(stt, side)}
         busy={busy}
         placeholder={side === 'cs-en' ? 'Mluv nebo piš česky…' : 'Speak or type in English…'}
         resetKey={`${side}-${n}`}
@@ -398,6 +400,13 @@ function phoneProblem(cz: boolean, online: boolean) {
   if (!sttSupported) return 'Tento prohlížeč neumí rozpoznávat řeč. Stáhni si dole offline rozpoznávání řeči, nebo použij mikrofon na klávesnici.';
   if (!online) return 'Bez internetu rozpoznávání telefonu nefunguje. Stáhni si (s internetem) offline rozpoznávání řeči, nebo použij mikrofon na klávesnici.';
   return 'Diktování teď není dostupné.';
+}
+
+/** start loading the on-device models while the person is still speaking, so the result comes sooner */
+function warmUp(stt: Stt, dir: Dir) {
+  const m = stt.kind === 'offline' ? sttModel() : null;
+  if (m) void loadStt(m).catch(() => {});
+  if (offlineReady(dir) && (!navigator.onLine || !canTranscribe())) void loadOffline(dir).catch(() => {});
 }
 
 function SttNote({ stt }: { stt: Stt }) {

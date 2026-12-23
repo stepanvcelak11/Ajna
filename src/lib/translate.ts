@@ -4,6 +4,7 @@
 //     then runs entirely in the phone, also without internet
 //  3. MyMemory – free online service, used online when there is no key and no offline model
 // Plus an instant offline word lookup from the app's own vocabulary as the last resort.
+import { enableThreads } from './threads';
 import { callJson, hasKey } from './llm';
 
 export type Dir = 'cs-en' | 'en-cs';
@@ -42,6 +43,7 @@ export function loadOffline(dir: Dir, onProgress?: (p: Progress) => void): Promi
       const tf = await import('@huggingface/transformers');
       tf.env.allowLocalModels = false;
       tf.env.useBrowserCache = true;
+      enableThreads(tf.env);
       const files = new Map<string, { loaded: number; total: number }>();
       const t = (await tf.pipeline('translation', MODEL[dir], {
         dtype: 'q8',

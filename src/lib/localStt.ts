@@ -1,3 +1,4 @@
+import { enableThreads } from './threads';
 // Offline speech recognition: OpenAI Whisper running in the phone (Transformers.js).
 // Needed above all on iPhone, where Safari's own recognition cannot do Czech at all.
 // The model is downloaded once and cached; afterwards it works without internet.
@@ -36,6 +37,7 @@ export function loadStt(m: SttModel, onProgress?: (p: { loaded: number; total: n
       const tf = await import('@huggingface/transformers');
       tf.env.allowLocalModels = false;
       tf.env.useBrowserCache = true;
+      enableThreads(tf.env);
       const files = new Map<string, { loaded: number; total: number }>();
       const asr = (await tf.pipeline('automatic-speech-recognition', STT_MODELS[m].id, {
         dtype: 'q8',
@@ -85,12 +87,35 @@ async function wavSamples(wav: Blob): Promise<Float32Array> {
   return out;
 }
 
+/** cut the silence at both ends and even out the volume: Whisper is more accurate on clear, loud speech */
+function clean(a: Float32Array): Float32Array {
+  const win = 320; // 20 ms
+  let peak = 0;
+  for (let i = 0; i < a.length; i++) peak = Math.max(peak, Math.abs(a[i]));
+  if (peak < 0.003) return a;
+  const thr = Math.max(0.01, peak * 0.08);
+  const loud = (i: number) => {
+    let m = 0;
+    for (let k = i; k < Math.min(a.length, i + win); k++) m = Math.max(m, Math.abs(a[k]));
+    return m > thr;
+  };
+  let start = 0;
+  while (start < a.length && !loud(start)) start += win;
+  let end = a.length;
+  while (end > start && !loud(end - win)) end -= win;
+  const pad = 16000 * 0.25;
+  const out = a.slice(Math.max(0, start - pad), Math.min(a.length, end + pad));
+  const gain = Math.min(8, 0.9 / peak);
+  if (gain > 1.05) for (let i = 0; i < out.length; i++) out[i] *= gain;
+  return out;
+}
+
 /** Transcribe a recording offline. lang: BCP-47 code like 'cs-CZ' or 'en-US'. */
 export async function transcribeLocal(wav: Blob, lang: string): Promise<string> {
   const m = sttModel();
   if (!m) throw new Error('Offline rozpoznávání řeči není stažené.');
   const asr = await loadStt(m);
-  const audio = await wavSamples(wav);
+  const audio = clean(await wavSamples(wav));
   const r = await asr(audio, {
     language: lang.toLowerCase().startsWith('cs') ? 'czech' : 'english',
     task: 'transcribe',

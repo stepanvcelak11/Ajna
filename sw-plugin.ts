@@ -36,6 +36,17 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// Cross-origin isolation (GitHub Pages can't send these headers itself): lets the offline
+// speech recognition and translation run on several CPU cores (SharedArrayBuffer).
+function isolate(res) {
+  if (!res || res.status === 0 || res.type === 'opaque' || res.type === 'opaqueredirect') return res;
+  const h = new Headers(res.headers);
+  h.set('Cross-Origin-Opener-Policy', 'same-origin');
+  h.set('Cross-Origin-Embedder-Policy', 'require-corp');
+  h.set('Cross-Origin-Resource-Policy', 'same-origin');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
@@ -46,8 +57,8 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req)
-        .then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('./', copy)); return res; })
-        .catch(() => caches.match('./', { ignoreSearch: true, ignoreVary: true }))
+        .then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('./', copy)); return isolate(res); })
+        .catch(() => caches.match('./', { ignoreSearch: true, ignoreVary: true }).then(isolate))
     );
     return;
   }
@@ -59,7 +70,7 @@ self.addEventListener('fetch', (e) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
         return res;
       })
-    )
+    ).then(isolate)
   );
 });
 `;
