@@ -15,6 +15,11 @@ interface Props {
   placeholder?: string;
   /** hide the „Nevím slovo?“ helper (e.g. in the translator) */
   noRescue?: boolean;
+  /** force the engine: 'browser' = the phone's live recognition, 'record' = record and transcribe with `transcriber` */
+  engine?: 'browser' | 'record';
+  transcriber?: (wav: Blob) => Promise<string>;
+  /** submit by itself as soon as the microphone is stopped and the text is there */
+  autoSubmit?: boolean;
   submitLabel?: string;
   /** change this value to clear the recorder (e.g. new exercise) */
   resetKey?: unknown;
@@ -40,6 +45,9 @@ export function MicRecorder({
   hint,
   speakOnly,
   noRescue,
+  engine: engineProp,
+  transcriber,
+  autoSubmit,
 }: Props) {
   const micMode = useStore((s) => s.settings.micMode);
   const accent = useStore((s) => s.settings.accent);
@@ -48,9 +56,9 @@ export function MicRecorder({
   const online = useOnline();
   const aiPossible = online && canTranscribe() && !!navigator.mediaDevices?.getUserMedia;
   // iPhone's built-in recognition is unreliable in web apps, so record + AI transcription is the default there
-  const useAi = aiPossible && (engine === 'ai' || (engine === 'auto' && (IS_IOS || !sttSupported)));
+  const useAi = engineProp ? engineProp === 'record' : aiPossible && (engine === 'ai' || (engine === 'auto' && (IS_IOS || !sttSupported)));
   const browserSr = useSpeechRecognition();
-  const aiSr = useAudioRecognition();
+  const aiSr = useAudioRecognition(transcriber);
   const sr = useAi ? aiSr : browserSr;
   const textRef = useRef(sr.text);
   textRef.current = sr.text;
@@ -108,6 +116,17 @@ export function MicRecorder({
   };
   const submitRef = useRef(submit);
   submitRef.current = submit;
+
+  // auto submit: once the microphone was stopped and the (possibly transcribed) text has arrived
+  const autoRef = useRef(false);
+  useEffect(() => {
+    if (!autoSubmit) return;
+    if (sr.listening) autoRef.current = true;
+    else if (autoRef.current && sr.status !== 'transcribing') {
+      autoRef.current = false;
+      if (textRef.current.trim()) void submitRef.current();
+    }
+  }, [autoSubmit, sr.listening, sr.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // keyboard: Space = toggle / push-to-talk, Enter = submit
   useEffect(() => {
@@ -204,7 +223,7 @@ export function MicRecorder({
                 <RotateCcw className="size-3.5" /> Zkusit přepis znovu
               </button>
             )}
-            {!useAi && aiPossible && (
+            {!useAi && aiPossible && !engineProp && (
               <button onClick={() => updateSettings({ sttEngine: 'ai' })} className="inline-flex items-center gap-1.5 font-semibold text-accent">
                 <Sparkles className="size-3.5" /> Přepnout na AI přepis
               </button>
@@ -288,7 +307,7 @@ export function MicRecorder({
             >
               {accent === 'en-US' ? 'Přízvuk US' : 'Přízvuk UK'}
             </button>
-            {aiPossible && (
+            {aiPossible && !engineProp && (
               <button
                 onClick={() => updateSettings({ sttEngine: useAi ? 'browser' : 'ai' })}
                 className={cx(

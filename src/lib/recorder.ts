@@ -72,7 +72,10 @@ interface Session {
   closed: boolean;
 }
 
-export function useAudioRecognition() {
+/** transcriber: how to turn the recording into text (default: the user's AI key) */
+export function useAudioRecognition(transcriber?: (wav: Blob) => Promise<string>) {
+  const trRef = useRef(transcriber);
+  trRef.current = transcriber;
   const [listening, setListening] = useState(false);
   const [status, setStatus] = useState<MicStatus>('idle');
   const [committed, setCommitted] = useState('');
@@ -106,7 +109,7 @@ export function useAudioRecognition() {
     setStatus('transcribing');
     setError(null);
     try {
-      const t = await transcribeAudio(wav);
+      const t = await (trRef.current ?? transcribeAudio)(wav);
       if (gen !== genRef.current) return committedRef.current; // exercise changed meanwhile
       lastWavRef.current = null;
       if (!t) setError('Nic srozumitelného jsem nezachytil. Zkus to znovu, blíž k telefonu.');

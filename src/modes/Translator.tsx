@@ -1,10 +1,14 @@
-import { ArrowLeftRight, Check, Copy, Download, Languages, MessagesSquare, Trash2, Volume2, WifiOff } from 'lucide-react';
+import { ArrowLeftRight, Check, Copy, Download, Languages, MessagesSquare, Mic, Trash2, Volume2, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { MicRecorder } from '../components/MicRecorder';
 import { Btn, Card, Label, ModeHeader, cx } from '../components/ui';
 import { setListenLang } from '../lib/lang';
 import { speak, stopSpeaking } from '../lib/speech';
 import { useStore } from '../lib/store';
+import { canTranscribe, transcribeAudio } from '../lib/llm';
+import { listenLang } from '../lib/lang';
+import { loadStt, removeStt, STT_MODELS, sttModel, sttReady, transcribeLocal, type SttModel } from '../lib/localStt';
+import { IS_IOS, sttSupported } from '../lib/speech';
 import { ENGINE_NAME, loadOffline, offlineReady, removeOffline, translate, type Dir, type Engine, type Progress } from '../lib/translate';
 import { useOnline } from '../lib/ui';
 
@@ -34,7 +38,7 @@ function save(k: string, v: unknown) {
 export default function Translator() {
   const accent = useStore((s) => s.settings.accent);
   const online = useOnline();
-  const [prefs, setPrefs] = useState(() => load(PREFS, { tab: 'text' as Tab, dir: 'cs-en' as Dir, auto: true, offlineFirst: false }));
+  const [prefs, setPrefs] = useState(() => load(PREFS, { tab: 'text' as Tab, dir: 'cs-en' as Dir, auto: true, offlineFirst: false, stt: 'auto' as SttPref }));
   const set = (p: Partial<typeof prefs>) => {
     const n = { ...prefs, ...p };
     setPrefs(n);
@@ -44,6 +48,9 @@ export default function Translator() {
 
   // the microphone listens in the language you translate from
   useEffect(() => () => setListenLang(null), []);
+  const [sttVer, setSttVer] = useState(0);
+  useStore((s) => s.settings.geminiKey + s.settings.openaiKey);
+  const sttFor = (lang: string) => chooseStt(prefs.stt, lang, online, sttVer);
 
   return (
     <div className="space-y-4 pb-4">
@@ -61,9 +68,9 @@ export default function Translator() {
         ))}
       </div>
       {prefs.tab === 'text' ? (
-        <TextTab dir={prefs.dir} setDir={(d) => set({ dir: d })} auto={prefs.auto} prefer={prefs.offlineFirst ? 'offline' : 'best'} langOf={langOf} />
+        <TextTab dir={prefs.dir} setDir={(d) => set({ dir: d })} auto={prefs.auto} prefer={prefs.offlineFirst ? 'offline' : 'best'} langOf={langOf} sttFor={sttFor} />
       ) : (
-        <Talk auto={prefs.auto} prefer={prefs.offlineFirst ? 'offline' : 'best'} langOf={langOf} />
+        <Talk auto={prefs.auto} prefer={prefs.offlineFirst ? 'offline' : 'best'} langOf={langOf} sttFor={sttFor} />
       )}
       <Card className="space-y-2 text-sm">
         <label className="flex items-center justify-between gap-3">
@@ -78,6 +85,7 @@ export default function Translator() {
           <input type="checkbox" className="size-5 accent-[var(--color-accent)]" checked={prefs.offlineFirst} onChange={(e) => set({ offlineFirst: e.target.checked })} />
         </label>
       </Card>
+      <SpeechSettings pref={prefs.stt} setPref={(stt) => set({ stt })} online={online} onChange={() => setSttVer((v) => v + 1)} />
       <OfflineModels online={online} />
     </div>
   );
@@ -106,7 +114,8 @@ function useTranslate(prefer: 'best' | 'offline') {
   return { busy, err, run };
 }
 
-function TextTab({ dir, setDir, auto, prefer, langOf }: { dir: Dir; setDir: (d: Dir) => void; auto: boolean; prefer: 'best' | 'offline'; langOf: (d: Dir, s: 'from' | 'to') => string }) {
+function TextTab({ dir, setDir, auto, prefer, langOf, sttFor }: { dir: Dir; setDir: (d: Dir) => void; auto: boolean; prefer: 'best' | 'offline'; langOf: (d: Dir, s: 'from' | 'to') => string; sttFor: (lang: string) => Stt }) {
+  const stt = sttFor(langOf(dir, 'from'));
   const { busy, err, run } = useTranslate(prefer);
   const [res, setRes] = useState<Line | null>(null);
   const [hist, setHist] = useState<Line[]>(() => load<{ items: Line[] }>(HIST, { items: [] }).items);
@@ -142,9 +151,13 @@ function TextTab({ dir, setDir, auto, prefer, langOf }: { dir: Dir; setDir: (d: 
         </button>
         <div className="flex-1 rounded-xl bg-surface-2 py-2 text-center text-sm font-bold">{NAME[dir][1]}</div>
       </div>
+      <SttNote stt={stt} />
       <MicRecorder
-        key={dir}
+        key={`${dir}-${stt.kind}`}
         noRescue
+        autoSubmit
+        engine={stt.engine}
+        transcriber={stt.transcriber}
         resetKey={reset}
         initialText={initial}
         busy={busy}
@@ -209,9 +222,10 @@ function TextTab({ dir, setDir, auto, prefer, langOf }: { dir: Dir; setDir: (d: 
 }
 
 /** Two people, two languages: each speaks, the app translates and reads it out for the other one. */
-function Talk({ auto, prefer, langOf }: { auto: boolean; prefer: 'best' | 'offline'; langOf: (d: Dir, s: 'from' | 'to') => string }) {
+function Talk({ auto, prefer, langOf, sttFor }: { auto: boolean; prefer: 'best' | 'offline'; langOf: (d: Dir, s: 'from' | 'to') => string; sttFor: (lang: string) => Stt }) {
   const { busy, err, run } = useTranslate(prefer);
   const [side, setSide] = useState<Dir>('cs-en');
+  const stt = sttFor(langOf(side, 'from'));
   const [lines, setLines] = useState<Line[]>([]);
   const [n, setN] = useState(0);
   const end = useRef<HTMLDivElement>(null);
@@ -263,9 +277,13 @@ function Talk({ auto, prefer, langOf }: { auto: boolean; prefer: 'best' | 'offli
           </button>
         ))}
       </div>
+      <SttNote stt={stt} />
       <MicRecorder
-        key={side}
+        key={`${side}-${stt.kind}`}
         noRescue
+        autoSubmit
+        engine={stt.engine}
+        transcriber={stt.transcriber}
         busy={busy}
         placeholder={side === 'cs-en' ? 'Mluv nebo piš česky…' : 'Speak or type in English…'}
         resetKey={`${side}-${n}`}
@@ -301,7 +319,7 @@ function OfflineModels({ online }: { online: boolean }) {
       </Label>
       <Card className="space-y-3 text-sm">
         <div className="text-xs leading-snug text-muted">
-          Stáhni si překladové modely (asi 120 MB na každý směr a jednou 25 MB překladový program, ideálně přes Wi-Fi). Pak překladač funguje i bez internetu, přímo v telefonu. Diktování offline: použij mikrofon na klávesnici telefonu.
+          Stáhni si překladové modely (asi 120 MB na každý směr a jednou 25 MB překladový program, ideálně přes Wi-Fi). Pak překladač funguje i bez internetu, přímo v telefonu.
         </div>
         {(['cs-en', 'en-cs'] as Dir[]).map((d) => {
           const p = prog[d];
@@ -340,6 +358,156 @@ function OfflineModels({ online }: { online: boolean }) {
         )}
         {err && <div className="text-xs text-red-500">{err}</div>}
         {!online && !ready['cs-en'] && !ready['en-cs'] && <div className="text-xs text-amber-600">Stáhnout jde jen s internetem.</div>}
+      </Card>
+    </section>
+  );
+}
+
+// ---------------- speech recognition for dictation ----------------
+type SttPref = 'auto' | 'ai' | 'offline' | 'phone';
+type SttKind = 'ai' | 'offline' | 'phone' | 'none';
+interface Stt {
+  kind: SttKind;
+  engine: 'browser' | 'record';
+  transcriber?: (wav: Blob) => Promise<string>;
+  /** why dictation will not work now (shown above the microphone) */
+  problem?: string;
+}
+const STT_NAME: Record<SttKind, string> = { ai: 'AI přepis (tvůj klíč)', offline: 'offline model v telefonu', phone: 'rozpoznávání telefonu', none: 'nedostupné' };
+
+function chooseStt(pref: SttPref, lang: string, online: boolean, _ver: number): Stt {
+  const cz = lang.startsWith('cs');
+  const ai: Stt = { kind: 'ai', engine: 'record', transcriber: transcribeAudio };
+  const off: Stt = { kind: 'offline', engine: 'record', transcriber: (wav) => transcribeLocal(wav, listenLang() ?? lang) };
+  const phone: Stt = { kind: 'phone', engine: 'browser' };
+  const aiOk = online && canTranscribe() && !!navigator.mediaDevices?.getUserMedia;
+  const offOk = !!sttModel() && !!navigator.mediaDevices?.getUserMedia;
+  // iPhone/iPad: Safari's recognition does not know Czech at all and needs internet for English
+  const phoneOk = sttSupported && online && !(IS_IOS && cz);
+  if (pref === 'ai') return aiOk ? ai : { ...phone, kind: 'none', problem: online ? 'AI přepis potřebuje API klíč (Nastavení).' : 'AI přepis potřebuje internet.' };
+  if (pref === 'offline') return offOk ? off : { ...phone, kind: 'none', problem: 'Offline rozpoznávání řeči ještě není stažené (dole na této stránce).' };
+  if (pref === 'phone') return phoneOk ? phone : { ...phone, kind: 'none', problem: phoneProblem(cz, online) };
+  if (aiOk) return ai;
+  if (offOk) return off;
+  if (phoneOk) return phone;
+  return { ...phone, kind: 'none', problem: phoneProblem(cz, online) };
+}
+
+function phoneProblem(cz: boolean, online: boolean) {
+  if (IS_IOS && cz) return 'Safari na iPhonu neumí rozpoznávat češtinu. Stáhni si dole offline rozpoznávání řeči, nebo nastav AI klíč, nebo ťukni do pole a použij mikrofon na klávesnici.';
+  if (!sttSupported) return 'Tento prohlížeč neumí rozpoznávat řeč. Stáhni si dole offline rozpoznávání řeči, nebo použij mikrofon na klávesnici.';
+  if (!online) return 'Bez internetu rozpoznávání telefonu nefunguje. Stáhni si (s internetem) offline rozpoznávání řeči, nebo použij mikrofon na klávesnici.';
+  return 'Diktování teď není dostupné.';
+}
+
+function SttNote({ stt }: { stt: Stt }) {
+  if (stt.problem)
+    return (
+      <Card className="flex gap-2 border-amber-500/40 bg-amber-500/8 text-xs leading-snug">
+        <Mic className="mt-0.5 size-4 shrink-0 text-amber-500" />
+        <span>
+          {stt.problem}
+          <button
+            onClick={() => document.getElementById('stt-settings')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="mt-1.5 block font-semibold text-accent"
+          >
+            Nastavit diktování ↓
+          </button>
+        </span>
+      </Card>
+    );
+  return (
+    <div className="flex items-center gap-1.5 text-[11px] text-muted">
+      <Mic className="size-3.5" /> Diktování: {STT_NAME[stt.kind]}. Po zastavení mikrofonu se to samo přeloží.
+    </div>
+  );
+}
+
+function SpeechSettings({ pref, setPref, online, onChange }: { pref: SttPref; setPref: (p: SttPref) => void; online: boolean; onChange: () => void }) {
+  const [prog, setProg] = useState<{ m: SttModel; p: Progress } | null>(null);
+  const [err, setErr] = useState('');
+  const [, force] = useState(0);
+  const get = async (m: SttModel) => {
+    setErr('');
+    setProg({ m, p: { loaded: 0, total: 0 } });
+    try {
+      await loadStt(m, (p) => setProg({ m, p }));
+      onChange();
+    } catch (e) {
+      setErr(`Stažení se nepovedlo: ${(e as Error).message}`);
+    } finally {
+      setProg(null);
+      force((x) => x + 1);
+    }
+  };
+  const mb = (b: number) => `${Math.round(b / 1e6)} MB`;
+  const any = sttReady('small') || sttReady('base');
+  return (
+    <section id="stt-settings" className="scroll-mt-4 space-y-2">
+      <Label className="flex items-center gap-1.5">
+        <Mic className="size-3.5" /> Diktování
+      </Label>
+      <Card className="space-y-3 text-sm">
+        <div className="grid grid-cols-4 gap-1 rounded-xl bg-surface-2 p-1 text-[11px] font-semibold">
+          {(
+            [
+              ['auto', 'Auto'],
+              ['offline', 'Offline'],
+              ['ai', 'AI'],
+              ['phone', 'Telefon'],
+            ] as const
+          ).map(([k, name]) => (
+            <button key={k} onClick={() => setPref(k)} className={cx('rounded-lg py-1.5', pref === k ? 'bg-accent text-white' : 'text-muted')}>
+              {name}
+            </button>
+          ))}
+        </div>
+        <div className="text-xs leading-snug text-muted">
+          Offline rozpoznávání řeči (Whisper) běží přímo v telefonu, funguje i bez internetu a na iPhonu, kde Safari česky diktovat neumí. Stačí ho jednou stáhnout přes Wi-Fi. Přepis trvá pár vteřin. Bez modelu můžeš ťuknout do pole a diktovat mikrofonem na klávesnici telefonu.
+        </div>
+        {(Object.keys(STT_MODELS) as SttModel[]).map((m) => {
+          const info = STT_MODELS[m];
+          const p = prog?.m === m ? prog.p : null;
+          const ready = sttReady(m);
+          return (
+            <div key={m} className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold">
+                  {info.name} <span className="text-xs font-normal text-muted">· {info.size}</span>
+                </div>
+                {p ? (
+                  <>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-3">
+                      <div className="h-full bg-accent transition-[width]" style={{ width: `${p.total ? (p.loaded / p.total) * 100 : 5}%` }} />
+                    </div>
+                    {p.total > 0 && <div className="text-[10px] text-muted tabular-nums">{`${mb(p.loaded)} / ${mb(p.total)}`}</div>}
+                  </>
+                ) : (
+                  <div className={cx('text-[11px]', ready ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted')}>{ready ? 'Staženo, funguje offline' : info.note}</div>
+                )}
+              </div>
+              {!ready && !p && (
+                <Btn className="h-9 text-xs" disabled={!online || !!prog} onClick={() => void get(m)}>
+                  <Download className="size-4" /> Stáhnout
+                </Btn>
+              )}
+            </div>
+          );
+        })}
+        {any && (
+          <button
+            onClick={() => {
+              void removeStt().then(() => {
+                onChange();
+                force((x) => x + 1);
+              });
+            }}
+            className="flex items-center gap-1 text-[11px] text-muted"
+          >
+            <Trash2 className="size-3" /> Smazat rozpoznávání řeči
+          </button>
+        )}
+        {err && <div className="text-xs text-red-500">{err}</div>}
       </Card>
     </section>
   );
