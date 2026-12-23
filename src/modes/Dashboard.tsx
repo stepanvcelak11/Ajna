@@ -25,12 +25,13 @@ const SPEAK_MODES: (ModeDef & { wide?: boolean })[] = [
 
 const REVIEW_MODES: (ModeDef & { wide?: boolean })[] = [
   { route: 'review', title: 'Chytré opakování', desc: 'Tvoje chyby ze všech cvičení se vrací v pravou chvíli', icon: 'bulb', tone: 'violet', offline: true, wide: true },
+  { route: 'core-words', title: 'Základní slovní zásoba', desc: '2000 nejčastějších slov: otestuj se a douč, co neumíš', icon: 'book', tone: 'emerald', offline: true, wide: true },
   { route: 'vocab-review', title: 'Slovíčka', desc: 'Vybav si slovo a použij ho', icon: 'cards', tone: 'pink', offline: true, wide: true },
   { route: 'cards', title: 'Kartičky', desc: 'Rychle: otoč, ohodnoť, švihni', icon: 'layers', tone: 'violet', offline: true },
   { route: 'mistake-practice', title: 'Moje chyby', desc: 'Procvič, co ti nešlo', icon: 'target', tone: 'rose' },
 ];
 
-import { dailyPlan, STRANDS, wordleDoneToday, type Strand } from '../lib/plan';
+import { coreCounts, dailyPlan, STRANDS, wordleDoneToday, type Strand } from '../lib/plan';
 import { reviewDue } from '../lib/review';
 import { QuestCard } from '../components/QuestCard';
 import { BUILTIN_STORIES, openStory, storiesRead, storyOfDay } from '../data/stories';
@@ -73,6 +74,7 @@ export default function Dashboard() {
   const level = useStore((s) => s.settings.level);
   const focus = useStore((s) => s.settings.focus);
   const levelLog = useStore((s) => s.levelLog);
+  const coreMap = useStore((s) => s.core);
   useStore((s) => s.settings.provider + s.settings.geminiKey + s.settings.anthropicKey + s.settings.openaiKey);
   const online = useOnline();
   const [levelOpen, setLevelOpen] = useState(false);
@@ -83,12 +85,13 @@ export default function Dashboard() {
   const suggestion = levelSuggestion(levelLog, level);
   const today = days[todayKey()] ?? { words: 0, answers: 0 };
   const reviewN = reviewDue(review).length;
-  const plan = dailyPlan(days[todayKey()], vocab.length, vocab.filter((v) => isDue(v.srs.dueDate)).length, mistakes.filter((m) => !m.mastered && isDue(m.dueDate)).length, reviewN);
+  const coreN = coreCounts(coreMap);
+  const plan = dailyPlan(days[todayKey()], vocab.length, vocab.filter((v) => isDue(v.srs.dueDate)).length, mistakes.filter((m) => !m.mastered && isDue(m.dueDate)).length, reviewN, coreN);
   const next = plan.find((t) => t.done < t.target && !(t.ai && (!online || !hasKey()))) ?? plan.find((t) => t.done < t.target);
   const vocabDue = vocab.filter((v) => isDue(v.srs.dueDate)).length;
   const mistakesDue = mistakes.filter((m) => !m.mastered && isDue(m.dueDate)).length;
 
-  const badge: Partial<Record<Route, number>> = { 'vocab-review': vocabDue, cards: vocabDue, 'mistake-practice': mistakesDue, review: reviewN };
+  const badge: Partial<Record<Route, number>> = { 'vocab-review': vocabDue, cards: vocabDue, 'mistake-practice': mistakesDue, review: reviewN, 'core-words': coreN.due };
   const core = plan.filter((t) => t.strand !== 'bonus');
 
   return (

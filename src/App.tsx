@@ -1,4 +1,4 @@
-import { BookOpen, Gamepad2, Home, Map as MapIcon, UserRound, WifiOff } from 'lucide-react';
+import { BookOpen, Gamepad2, Home, Languages, Map as MapIcon, UserRound, WifiOff } from 'lucide-react';
 import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { WordRescue } from './components/WordRescue';
 import { cx } from './components/ui';
@@ -58,6 +58,8 @@ const TenseDrill = lazy(() => import('./modes/TenseDrill'));
 const TenseSteps = lazy(() => import('./modes/TenseSteps'));
 const Review = lazy(() => import('./modes/Review'));
 const Method = lazy(() => import('./modes/Method'));
+const Translator = lazy(() => import('./modes/Translator'));
+const CoreWords = lazy(() => import('./modes/CoreWords'));
 import { Confetti } from './components/Confetti';
 import { BadgeWatcher } from './components/BadgeWatcher';
 import { Onboarding } from './components/Onboarding';
@@ -109,6 +111,8 @@ const SCREENS: Record<Route, ComponentType> = {
   'tense-steps': TenseSteps,
   review: Review,
   method: Method,
+  translator: Translator,
+  'core-words': CoreWords,
 };
 
 const TABS: { route: Route; label: string; icon: typeof Home; match: Route[] }[] = [
@@ -119,7 +123,7 @@ const TABS: { route: Route; label: string; icon: typeof Home; match: Route[] }[]
   { route: 'progress', label: 'Profil', icon: UserRound, match: ['progress', 'settings', 'mistakes', 'course'] },
 ];
 // sections reachable from the profile keep the tab bar; exercises are full-screen
-const NAV_ROUTES = new Set<Route>(TABS.flatMap((t) => t.match));
+const NAV_ROUTES = new Set<Route>([...TABS.flatMap((t) => t.match), 'translator']);
 
 export default function App() {
   const route = useRoute();
@@ -264,24 +268,42 @@ export default function App() {
       <nav
         style={IOS_STANDALONE ? { bottom: 'auto', top: 'var(--app-h, 100%)', transform: 'translateY(-100%)' } : undefined}
         className="fixed bottom-0 inset-x-0 z-40 border-t border-line bg-bg/85 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto max-w-xl grid grid-cols-5">
-          {TABS.map((t) => {
+        <div className="mx-auto flex max-w-xl items-end">
+          {TABS.map((t, k) => {
             const active = t.match.includes(route);
             const b = badges[t.route];
             return (
-              <button
-                key={t.route}
-                onClick={() => navigate(t.route)}
-                className={cx('relative flex flex-col items-center gap-0.5 py-2.5 text-[10px] transition', active ? 'text-accent' : 'text-muted')}
-              >
-                <t.icon className="size-5" />
-                {t.label}
-                {!!b && (
-                  <span className="absolute top-1.5 left-1/2 ml-2 min-w-4 h-4 px-1 rounded-full bg-accent text-white text-[9px] font-semibold grid place-items-center">
-                    {b > 99 ? '99+' : b}
-                  </span>
+              <div key={t.route} className={cx('contents')}>
+                {k === 2 && (
+                  <div className="flex flex-1 justify-center">
+                    <button
+                      onClick={() => navigate('translator')}
+                      aria-label="Překladač"
+                      className={cx(
+                        '-mt-5 mb-1.5 flex flex-col items-center gap-0.5 text-[10px] font-semibold transition active:scale-95',
+                        route === 'translator' ? 'text-accent' : 'text-muted',
+                      )}
+                    >
+                      <span className="grid size-13 place-items-center rounded-full bg-gradient-to-br from-accent to-fuchsia-500 text-white shadow-lg shadow-accent/40 ring-4 ring-bg">
+                        <Languages className="size-6" />
+                      </span>
+                      Překladač
+                    </button>
+                  </div>
                 )}
-              </button>
+                <button
+                  onClick={() => navigate(t.route)}
+                  className={cx('relative flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[10px] transition', active ? 'text-accent' : 'text-muted')}
+                >
+                  <t.icon className="size-5" />
+                  {t.label}
+                  {!!b && (
+                    <span className="absolute top-1.5 left-1/2 ml-2 min-w-4 h-4 px-1 rounded-full bg-accent text-white text-[9px] font-semibold grid place-items-center">
+                      {b > 99 ? '99+' : b}
+                    </span>
+                  )}
+                </button>
+              </div>
             );
           })}
         </div>

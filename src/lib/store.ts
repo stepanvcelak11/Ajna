@@ -30,7 +30,7 @@ export const defaultSettings: Settings = {
 };
 
 function initial(): AppState {
-  return { version: 1, settings: { ...defaultSettings }, vocab: [], mistakes: [], days: {}, addedPacks: [], levelLog: [], phraseStats: {}, games: {}, badgesSeen: [], review: [], wordle: null, path: {}, questClaim: null, weekClaim: null };
+  return { version: 1, settings: { ...defaultSettings }, vocab: [], mistakes: [], days: {}, addedPacks: [], levelLog: [], phraseStats: {}, games: {}, badgesSeen: [], review: [], core: {}, wordle: null, path: {}, questClaim: null, weekClaim: null };
 }
 
 function load(): AppState {
@@ -62,6 +62,7 @@ export function normalize(data: unknown): AppState {
     phraseStats: d.phraseStats && typeof d.phraseStats === 'object' ? d.phraseStats : {},
     games: d.games && typeof d.games === 'object' ? d.games : {},
     review: Array.isArray(d.review) ? d.review : [],
+    core: d.core && typeof d.core === 'object' && !Array.isArray(d.core) ? d.core : {},
     wordle: d.wordle && typeof d.wordle === 'object' ? d.wordle : null,
     questClaim: typeof d.questClaim === 'string' ? d.questClaim : null,
     weekClaim: typeof d.weekClaim === 'string' ? d.weekClaim : null,

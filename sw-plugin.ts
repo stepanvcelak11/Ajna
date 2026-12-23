@@ -10,7 +10,8 @@ export function offlineServiceWorker(): Plugin {
     name: 'ajna-offline-sw',
     apply: 'build',
     generateBundle(_opts, bundle) {
-      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
+      // .wasm: the offline translator's engine (~26 MB) is fetched and cached by the translator itself, only when used
+      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && !f.endsWith('.wasm'));
       const precache = ['./', ...files.map((f) => `./${f}`), './manifest.webmanifest', './icon.svg'];
       const version = createHash('sha1').update(files.sort().join('|')).digest('hex').slice(0, 10);
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: swSource(version, precache) });
@@ -46,14 +47,14 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       fetch(req)
         .then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('./', copy)); return res; })
-        .catch(() => caches.match('./', { ignoreSearch: true }))
+        .catch(() => caches.match('./', { ignoreSearch: true, ignoreVary: true }))
     );
     return;
   }
 
   // Hashed assets & icons: cache first.
   e.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((hit) =>
+    caches.match(req, { ignoreSearch: true, ignoreVary: true }).then((hit) =>
       hit || fetch(req).then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
         return res;

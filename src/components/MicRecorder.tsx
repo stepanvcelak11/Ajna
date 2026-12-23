@@ -13,6 +13,8 @@ interface Props {
   busy?: boolean;
   disabled?: boolean;
   placeholder?: string;
+  /** hide the „Nevím slovo?“ helper (e.g. in the translator) */
+  noRescue?: boolean;
   submitLabel?: string;
   /** change this value to clear the recorder (e.g. new exercise) */
   resetKey?: unknown;
@@ -37,6 +39,7 @@ export function MicRecorder({
   stopSignal,
   hint,
   speakOnly,
+  noRescue,
 }: Props) {
   const micMode = useStore((s) => s.settings.micMode);
   const accent = useStore((s) => s.settings.accent);
@@ -180,7 +183,7 @@ export function MicRecorder({
         )}
       </div>
 
-      {!speakOnly && (
+      {!speakOnly && !noRescue && (
         <button
           type="button"
           onClick={() => setUi({ rescueOpen: true })}

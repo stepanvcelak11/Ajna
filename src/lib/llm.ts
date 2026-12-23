@@ -1,3 +1,4 @@
+import { listenLang } from './lang';
 import { getState, updateSettings } from './store';
 
 export class LlmError extends Error {}
@@ -239,6 +240,8 @@ const TRANSCRIBE_PROMPT =
   'If they say a Czech word, write it as they said it. If there is no clear speech, return an empty string. ' +
   'Return only the transcript, without quotes or comments.';
 
+const TRANSCRIBE_CZ = 'Přepiš přesně, co je v nahrávce řečeno (česky). Vrať jen přepis s diakritikou, bez uvozovek a komentářů. Když v nahrávce není řeč, vrať prázdný řetězec.';
+
 export function canTranscribe() {
   const s = getState().settings;
   return !!(s.geminiKey.trim() || s.openaiKey.trim());
@@ -261,7 +264,7 @@ async function transcribeGemini(wav: Blob, signal: AbortSignal, model?: string):
     signal,
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': s.geminiKey.trim() },
     body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data: toBase64(await wav.arrayBuffer()) } }, { text: TRANSCRIBE_PROMPT }] }],
+      contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data: toBase64(await wav.arrayBuffer()) } }, { text: listenLang()?.startsWith('cs') ? TRANSCRIBE_CZ : TRANSCRIBE_PROMPT }] }],
       generationConfig: { maxOutputTokens: 2000, temperature: 0, ...(thinkingConfig ? { thinkingConfig } : {}) },
     }),
   });
@@ -288,8 +291,9 @@ async function transcribeOpenAI(wav: Blob, signal: AbortSignal): Promise<string>
   const fd = new FormData();
   fd.append('file', wav, 'speech.wav');
   fd.append('model', 'gpt-4o-mini-transcribe');
-  fd.append('language', 'en');
-  fd.append('prompt', 'A Czech learner speaking English. Transcribe verbatim, keep mistakes.');
+  const cz = listenLang()?.startsWith('cs');
+  fd.append('language', cz ? 'cs' : 'en');
+  fd.append('prompt', cz ? 'Česká věta. Přepiš přesně.' : 'A Czech learner speaking English. Transcribe verbatim, keep mistakes.');
   const res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
     method: 'POST',
     signal,

@@ -3,6 +3,21 @@ import type { IconName, Tone } from '../components/icons';
 import { hasKey } from './llm';
 import type { Route } from './router';
 import { reviewDue } from './review';
+import { CORE_WORDS } from '../data/coreWords';
+import type { AppState } from './types';
+
+/** words of the core list waiting to be learned now / not sorted yet */
+export function coreCounts(core: AppState['core']) {
+  const now = Date.now();
+  let due = 0;
+  let rated = 0;
+  for (const id in core) {
+    rated++;
+    const p = core[id];
+    if (p.r !== 'know' && p.due <= now) due++;
+  }
+  return { due, unrated: Math.max(0, CORE_WORDS.length - rated) };
+}
 import { isDue } from './srs';
 import { getState, todayKey } from './store';
 import type { DayStats } from './types';
@@ -81,7 +96,7 @@ const OUTPUT_AI: Pick[] = [
 
 const dayNo = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
 
-export function dailyPlan(day: DayStats | undefined, vocabCount: number, vocabDue: number, mistakesDue: number, reviewDue = 0): Task[] {
+export function dailyPlan(day: DayStats | undefined, vocabCount: number, vocabDue: number, mistakesDue: number, reviewDue = 0, core = { due: 0, unrated: 0 }): Task[] {
   const m = day?.modes ?? {};
   const n = dayNo();
   const tasks: Task[] = [];
@@ -100,6 +115,12 @@ export function dailyPlan(day: DayStats | undefined, vocabCount: number, vocabDu
   if (vocabCount > 0 && (vocabDue > 0 || cards > 0)) {
     // step 1 + step 2 per card both count as answers, so 10 answers ≈ 5 cards
     tasks.push({ route: 'vocab-review', title: 'Zopakuj slovíčka', done: Math.min(cards, 10), target: vocabDue === 0 ? Math.max(1, Math.min(cards, 10)) : 10, icon: 'cards', tone: 'pink', strand: 'review' });
+  }
+  const coreDone = m['core-words'] ?? 0;
+  if (core.due > 0) {
+    tasks.push({ route: 'core-words', title: 'Douč základní slovíčka', done: Math.min(coreDone, 10), target: 10, icon: 'book', tone: 'emerald', strand: 'review' });
+  } else if (core.unrated > 0) {
+    tasks.push({ route: 'core-words', title: 'Otestuj se ze základních slov', done: Math.min(coreDone, 20), target: 20, icon: 'book', tone: 'emerald', strand: 'learn' });
   }
   const fixed = m['mistake-practice'] ?? 0;
   if (mistakesDue > 0 || fixed > 0) {
@@ -129,6 +150,7 @@ export function nextTask(except?: Route): Task | undefined {
     s.vocab.filter((v) => isDue(v.srs.dueDate)).length,
     s.mistakes.filter((m) => !m.mastered && isDue(m.dueDate)).length,
     reviewDue(s.review).length,
+    coreCounts(s.core),
   );
   const usable = (t: Task) => t.done < t.target && t.route !== except && !(t.ai && (!navigator.onLine || !hasKey()));
   return plan.find(usable);

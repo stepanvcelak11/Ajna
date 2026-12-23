@@ -1,4 +1,5 @@
-import { Check, Package, Play, Search, Trash2 } from 'lucide-react';
+import { Check, ChevronRight, GraduationCap, Package, Play, Search, Trash2 } from 'lucide-react';
+import { coreCounts } from '../lib/plan';
 import { useMemo, useState } from 'react';
 import { SpeakButton } from '../components/Speak';
 import { Btn, Card, ExampleText, Label, cx } from '../components/ui';
@@ -31,6 +32,10 @@ export default function Vocab() {
   const [extractOpen, setExtractOpen] = useState(false);
   const [filter, setFilter] = useState<'all' | 'due' | 'mine'>('all');
   const due = vocab.filter((v) => isDue(v.srs.dueDate)).length;
+  const coreMap = useStore((s) => s.core);
+  const cc = coreCounts(coreMap);
+  const coreKnow = Object.values(coreMap).filter((p) => p.r === 'know').length;
+  const coreLine = cc.due ? `${cc.due} slov čeká na doučení · umíš ${coreKnow}` : Object.keys(coreMap).length ? `Umíš ${coreKnow} z 2000+ · zbývá roztřídit ${cc.unrated}` : '2000 nejčastějších slov: zjisti, která umíš, a douč zbytek';
 
   const list = useMemo(() => {
     const t = q.toLowerCase();
@@ -57,6 +62,16 @@ export default function Vocab() {
         </Btn>
         </div>
       </div>
+
+      <button onClick={() => navigate('core-words')} className="relative flex w-full items-center gap-3 overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-500 to-teal-600 p-4 text-left text-white shadow-md active:scale-[0.99]">
+        <span className="pointer-events-none absolute -right-6 -top-8 size-28 rounded-full bg-white/15" />
+        <GraduationCap className="size-9 shrink-0" />
+        <span className="relative min-w-0 flex-1">
+          <span className="block font-extrabold">Základní slovní zásoba</span>
+          <span className="block text-xs text-white/85">{coreLine}</span>
+        </span>
+        <ChevronRight className="size-5" />
+      </button>
 
       <div>
         <Label className="mb-2">Balíčky slovíček · nejdřív pro tvou úroveň</Label>

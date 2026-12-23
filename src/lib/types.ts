@@ -142,6 +142,8 @@ export interface AppState {
   badgesSeen: string[];
   /** sentences the learner got wrong in any exercise, brought back with spaced repetition */
   review: ReviewItem[];
+  /** core vocabulary: self-rating + spaced learning per word id */
+  core: Record<string, CoreProgress>;
   /** learning path: stars (1-3) per finished node id */
   path: Record<string, number>;
   /** today's "word of the day" attempt */
@@ -182,4 +184,13 @@ export interface ReviewItem {
   lapses: number;
   added: string;
   mastered?: boolean;
+}
+
+/** know = umím, some = trochu, no = neumím; box/due drive the spaced learning of the words you don't know yet */
+export interface CoreProgress {
+  r: 'know' | 'some' | 'no';
+  box: number;
+  due: number;
+  /** learned through practice (reached the top box) */
+  done?: boolean;
 }

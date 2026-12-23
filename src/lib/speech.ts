@@ -1,3 +1,4 @@
+import { listenLang } from './lang';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getState } from './store';
 
@@ -100,7 +101,7 @@ export function useSpeechRecognition() {
   const startSession = useCallback(() => {
     if (!SR || !wantRef.current) return;
     const rec = new SR();
-    rec.lang = getState().settings.accent;
+    rec.lang = listenLang() ?? getState().settings.accent;
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
@@ -351,7 +352,7 @@ if (typeof window !== 'undefined' && window.speechSynthesis) {
 function pickVoice(lang: string) {
   if (!voicesCache.length) loadVoices();
   const same = voicesCache.filter((v) => v.lang.replace('_', '-').toLowerCase() === lang.toLowerCase());
-  const pool = same.length ? same : voicesCache.filter((v) => v.lang.toLowerCase().startsWith('en'));
+  const pool = same.length ? same : voicesCache.filter((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()));
   const prefer = ['natural', 'neural', 'premium', 'enhanced', 'google', 'samantha', 'daniel', 'serena', 'aria', 'jenny'];
   for (const p of prefer) {
     const v = pool.find((x) => x.name.toLowerCase().includes(p));
@@ -387,7 +388,7 @@ if (typeof window !== 'undefined' && ttsSupported) {
 }
 
 let seq = 0;
-export function speak(text: string, opts: { rate?: number; onEnd?: () => void } = {}) {
+export function speak(text: string, opts: { rate?: number; onEnd?: () => void; lang?: string } = {}) {
   if (!ttsSupported || !text) return;
   const clean = text.replace(/[{}]/g, '');
   const s = getState().settings;
@@ -400,10 +401,11 @@ export function speak(text: string, opts: { rate?: number; onEnd?: () => void } 
     // Safari sometimes leaves the engine paused; resume() is harmless otherwise
     synth.resume();
     const u = new SpeechSynthesisUtterance(clean);
-    u.lang = s.accent;
-    const v = pickVoice(s.accent);
+    const lang = opts.lang ?? s.accent;
+    u.lang = lang;
+    const v = pickVoice(lang);
     if (v) u.voice = v;
-    u.rate = opts.rate ?? s.ttsRate;
+    u.rate = opts.rate ?? (opts.lang ? 1 : s.ttsRate);
     u.volume = 1;
     let started = false;
     u.onstart = () => {
